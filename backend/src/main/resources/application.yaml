@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: qoffa
+  datasource:
+    # Sans variable d'environnement, l'application démarre avec une base H2 en mémoire.
+    url: ${QOFFA_DB_URL:jdbc:h2:mem:qoffa;MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE;DB_CLOSE_DELAY=-1}
+    username: ${QOFFA_DB_USER:sa}
+    password: ${QOFFA_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none # le schéma appartient à Flyway
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${PORT:8080}
