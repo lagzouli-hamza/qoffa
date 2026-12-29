@@ -11,9 +11,12 @@ type PricesViewProps = {
 
 const sources = {
   REGION: "wast dyal jihtek",
-  MARKET: "souk, 2026",
+  MARKET: "souk, dojanbir 2026",
   ESTIMATE: "ta9dir",
 };
+
+const sourceOf = ({ category, source }: Ingredient) =>
+  category === "VEGETABLE" && source === "MARKET" ? "m9ad 3la jihtek" : sources[source];
 
 const PricesView = ({ city, ingredients, prices, onEdit, onReset }: PricesViewProps) => (
   <section aria-labelledby="prices-title">
@@ -27,7 +30,7 @@ const PricesView = ({ city, ingredients, prices, onEdit, onReset }: PricesViewPr
             <span className="line-text">
               <span>
                 {ingredient.name}
-                <small>{own === undefined ? sources[ingredient.source] : "taman dyalek"}</small>
+                <small>{own === undefined ? sourceOf(ingredient) : "taman dyalek"}</small>
               </span>
             </span>
             <button

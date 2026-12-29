@@ -59,6 +59,8 @@ La même graine (`seed`) donne toujours le même menu, ce qui permet de le teste
 
 `mvn verify` teste les arrondis, le budget, les exclusions et l'API. GitHub Actions lance les mêmes tests avec H2 puis avec MySQL.
 
+`npm run e2e`, dans `frontend`, utilise l'application comme une vraie personne : changer le budget, un prix, la ville ou un repas. L'application doit déjà tourner sur le port 8080.
+
 ## D'où viennent les prix
 
 - Tomate, pomme de terre, oignon, carotte, poivron : milieu de la fourchette de détail par région, [Sahafat Bladi](https://sahafatbladi.com/182561/morocco-vegetable-prices-today-by-region-cities-casablanca-rabat-fez-agadir-laayoune-november-2026/maroc/), 9 novembre 2026.
