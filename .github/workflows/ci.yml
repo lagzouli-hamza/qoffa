@@ -57,3 +57,23 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  package:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire l'image Docker
+        run: docker build -t qoffa .
+      - name: Vérifier que l'application répond
+        run: |
+          docker run -d --name qoffa -p 8080:8080 qoffa
+          for i in $(seq 1 30); do curl -sf localhost:8080/api/cities > /dev/null && break; sleep 2; done
+          curl -sf "localhost:8080/api/catalog?city=Tanja" | grep -q '"matisha"'
+          curl -sf localhost:8080/ | grep -q '<title>Qoffa'
+          docker cp qoffa:/app/qoffa.jar qoffa.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qoffa-jar
+          path: qoffa.jar
+          retention-days: 7

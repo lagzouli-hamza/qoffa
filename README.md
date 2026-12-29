@@ -1,0 +1,69 @@
+# Qoffa
+
+**Chno ntyebo lyoum?** On donne un budget pour le mois, le nombre de personnes et une ville. Qoffa propose un menu marocain pour 30 jours et la liste de courses, sans dépasser le budget.
+
+- Petit-déjeuner, déjeuner et dîner, avec quantités et recette
+- Courses par semaine, plus la réserve du mois (huile, légumineuses, thé...)
+- Prix selon la ville, modifiables en touchant un prix
+- Viande, poulet et poisson garantis chaque semaine, couscous le vendredi quand le budget le permet
+- Exclusion des aliments que l'on ne mange pas
+
+## Démarrer
+
+Avec Docker, base MySQL comprise :
+
+```bash
+cp .env.example .env   # puis choisir un mot de passe
+docker compose up --build
+```
+
+L'application est sur http://localhost:8080.
+
+Pour développer, sans installer MySQL (Java 21, Maven et Node 22) :
+
+```bash
+cd backend && mvn spring-boot:run     # API sur le port 8080, base H2 en mémoire
+cd frontend && npm install && npm run dev
+```
+
+## Comment le menu est construit
+
+Le code est dans `backend/src/main/java/ma/qoffa/planner`, en Java pur, sans Spring.
+
+1. **`MealPlanner.bestMenu`** choisit pour chaque repas la recette la mieux notée. La note part de la qualité du plat et baisse s'il revient trop vite.
+2. **`MealPlanner.reduceCost`** compare le total au budget. S'il dépasse, il remplace un plat par un moins cher, en prenant l'échange qui économise le plus en abîmant le moins le menu. Il recommence jusqu'à tenir dans le budget.
+3. **`ShoppingCalculator`** arrondit aux quantités que l'on peut acheter (500 g, 1 L) et réutilise les restes la semaine suivante. Le total affiché est donc celui des achats, pas une moyenne.
+
+La même graine (`seed`) donne toujours le même menu, ce qui permet de le tester.
+
+## Organisation
+
+| Dossier | Rôle |
+| --- | --- |
+| `backend/.../planner` | Règles du menu et des courses |
+| `backend/.../catalog` | Recettes, ingrédients, villes et prix, lus avec JPA |
+| `backend/.../plan` | API qui crée et recalcule un menu |
+| `backend/src/main/resources/db/migration` | Schéma et données, gérés par Flyway |
+| `frontend/src` | Interface React et TypeScript |
+
+## API
+
+| Méthode | Chemin | Rôle |
+| --- | --- | --- |
+| GET | `/api/cities` | Villes disponibles |
+| GET | `/api/catalog?city=Tanja` | Recettes, ingrédients et prix d'une ville |
+| POST | `/api/plans` | Crée un menu de 30 jours |
+| POST | `/api/plans/cost` | Recalcule un menu après un changement |
+
+## Tests
+
+`mvn verify` teste les arrondis, le budget, les exclusions et l'API. GitHub Actions lance les mêmes tests avec H2 puis avec MySQL.
+
+## D'où viennent les prix
+
+- Tomate, pomme de terre, oignon, carotte, poivron : milieu de la fourchette de détail par région, [Sahafat Bladi](https://sahafatbladi.com/182561/morocco-vegetable-prices-today-by-region-cities-casablanca-rabat-fez-agadir-laayoune-november-2026/maroc/), 9 novembre 2026.
+- Autres légumes, fruits, viande et sardine : souk de Zaouiat Cheikh, 13 décembre 2026 (Goud). Les légumes sont ajustés à l'écart de prix de la région.
+- Poulet : région de Marrakech, octobre 2026.
+- Le reste est une estimation, signalée dans l'application et à corriger selon son magasin.
+
+Les quantités par personne sont aussi des estimations.
