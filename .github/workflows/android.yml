@@ -86,7 +86,11 @@ jobs:
         with:
           name: captures
           path: captures
-      - run: gh release create "$GITHUB_REF_NAME" qoffa.apk captures/*.png --title "Qoffa $GITHUB_REF_NAME" --generate-notes
+      - name: Joindre l'APK à la version, créée ici ou depuis la page Releases
+        run: |
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 ||
+            gh release create "$GITHUB_REF_NAME" --title "Qoffa $GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" qoffa.apk captures/*.png --clobber
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
