@@ -29,6 +29,12 @@ cd backend && mvn spring-boot:run     # API sur le port 8080, base H2 en mémoir
 cd frontend && npm install && npm run dev
 ```
 
+## Mettre en ligne
+
+`render.yaml` décrit le service pour le plan gratuit de Render : https://render.com/deploy?repo=https://github.com/lagzouli-hamza/qoffa
+
+Ce plan arrête l'application après 15 minutes sans visite. L'image contient un cache de classes (CDS) qui réduit le redémarrage de 74 à 33 secondes, mesuré avec 0,1 CPU et 512 Mo.
+
 ## Comment le menu est construit
 
 Le code est dans `backend/src/main/java/ma/qoffa/planner`, en Java pur, sans Spring.

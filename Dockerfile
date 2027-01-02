@@ -18,7 +18,11 @@ RUN mvn -B -ntp package -DskipTests
 # 3. Image finale, sans les outils de construction
 FROM eclipse-temurin:21-jre
 WORKDIR /app
-COPY --from=backend /app/target/qoffa.jar ./qoffa.jar
+COPY --from=backend /app/target/qoffa.jar /tmp/qoffa.jar
+# Prépare un cache des classes (CDS) : l'application démarre plus vite.
+RUN java -Djarmode=tools -jar /tmp/qoffa.jar extract --destination /app \
+    && rm /tmp/qoffa.jar \
+    && java -XX:ArchiveClassesAtExit=qoffa.jsa -Dspring.context.exit=onRefresh -jar qoffa.jar
 USER 1000
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "qoffa.jar"]
+ENTRYPOINT ["java", "-XX:SharedArchiveFile=qoffa.jsa", "-jar", "qoffa.jar"]

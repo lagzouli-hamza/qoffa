@@ -1,0 +1,13 @@
+# Mise en ligne gratuite sur Render. Le serveur ne garde aucune donnée personnelle :
+# la base H2 en mémoire est remplie par Flyway à chaque démarrage.
+services:
+  - type: web
+    name: qoffa
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /api/cities
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: JAVA_TOOL_OPTIONS
+        value: -Xmx200m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:MaxMetaspaceSize=140m
