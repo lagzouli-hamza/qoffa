@@ -22,7 +22,7 @@ COPY --from=backend /app/target/qoffa.jar /tmp/qoffa.jar
 # Prépare un cache des classes (CDS) : l'application démarre plus vite.
 RUN java -Djarmode=tools -jar /tmp/qoffa.jar extract --destination /app \
     && rm /tmp/qoffa.jar \
-    && java -XX:ArchiveClassesAtExit=qoffa.jsa -Dspring.context.exit=onRefresh -jar qoffa.jar
+    && java -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ArchiveClassesAtExit=qoffa.jsa -Dspring.context.exit=onRefresh -jar qoffa.jar
 USER 1000
 EXPOSE 8080
-ENTRYPOINT ["java", "-XX:SharedArchiveFile=qoffa.jsa", "-jar", "qoffa.jar"]
+ENTRYPOINT ["java", "-XX:+UseSerialGC", "-XX:TieredStopAtLevel=1", "-XX:SharedArchiveFile=qoffa.jsa", "-jar", "qoffa.jar"]

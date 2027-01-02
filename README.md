@@ -31,9 +31,9 @@ cd frontend && npm install && npm run dev
 
 ## Mettre en ligne
 
-`render.yaml` décrit le service pour le plan gratuit de Render : https://render.com/deploy?repo=https://github.com/lagzouli-hamza/qoffa
+Vercel construit le `Dockerfile` et lance l'application à chaque push sur `main`. Il faut seulement la variable `PORT=8080`. Sans `QOFFA_DB_URL`, la base H2 en mémoire est remplie par Flyway au démarrage : elle ne contient que les recettes et les prix.
 
-Ce plan arrête l'application après 15 minutes sans visite. L'image contient un cache de classes (CDS) qui réduit le redémarrage de 74 à 33 secondes, mesuré avec 0,1 CPU et 512 Mo.
+L'application s'arrête quand personne ne l'utilise. L'image contient un cache de classes (CDS) pour qu'elle redémarre plus vite.
 
 ## Comment le menu est construit
 
