@@ -67,12 +67,12 @@ await page.getByText("srefti").waitFor();
 await page.getByRole("button", { name: /^Ch7al khlesti f/ }).first().click();
 await capture("2-achat");
 
-await device.input.press("Back");
+await shell("input keyevent KEYCODE_BACK");
 await page.locator("dialog").waitFor({ state: "detached" });
-await device.input.press("Back");
+await shell("input keyevent KEYCODE_BACK");
 await page.getByRole("heading", { name: /^Lyoum/ }).waitFor();
 assert.ok(await inForeground(), "l'application s'est fermée trop tôt");
-await device.input.press("Back");
+await shell("input keyevent KEYCODE_BACK");
 await wait(2000);
 assert.ok(!(await inForeground()), "le bouton retour ne quitte pas l'application");
 
