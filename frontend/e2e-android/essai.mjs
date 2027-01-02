@@ -67,7 +67,10 @@ await page.getByText("srefti").waitFor();
 await page.getByRole("button", { name: /^Ch7al khlesti f/ }).first().click();
 await capture("2-achat");
 
+// Le premier retour peut seulement fermer le clavier, comme partout sur Android.
 await shell("input keyevent KEYCODE_BACK");
+await wait(1000);
+if (await page.locator("dialog").isVisible()) await shell("input keyevent KEYCODE_BACK");
 await page.locator("dialog").waitFor({ state: "detached" });
 await shell("input keyevent KEYCODE_BACK");
 await page.getByRole("heading", { name: /^Lyoum/ }).waitFor();
