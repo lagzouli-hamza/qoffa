@@ -15,4 +15,8 @@ import java.util.Set;
  */
 public record Household(double budget, int people, LocalDate start, List<Meal> meals, Set<Kind> excluded,
                         Map<Kind, Integer> weeklyMinimum, boolean fruit, Set<String> owned, int seed) {
+
+    public Household withBudget(double newBudget) {
+        return new Household(newBudget, people, start, meals, excluded, weeklyMinimum, fruit, owned, seed);
+    }
 }

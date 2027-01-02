@@ -8,6 +8,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -94,6 +95,23 @@ class QoffaApplicationTests {
     }
 
     @Test
+    void cheaperMenuOnlyChangesTheDaysToCome() {
+        Catalog catalog = catalogService.catalog();
+        ShoppingCalculator calculator = calculator(catalog, "Tanja");
+        MealPlanner planner = new MealPlanner(catalog, calculator);
+        Household home = home(2500, Set.of(), MINIMUM);
+        List<Map<Meal, String>> menu = planner.plan(home);
+        double target = calculator.total(menu, home) - 150;
+
+        List<Map<Meal, String>> cheaper = planner.cheaper(menu, home.withBudget(target), 7);
+
+        assertThat(cheaper.subList(0, 7)).isEqualTo(menu.subList(0, 7));
+        assertThat(calculator.total(cheaper, home)).isLessThanOrEqualTo(target);
+        assertThat(cheaper.subList(7, 14)).extracting(day -> catalog.recipe(day.get(Meal.LUNCH)).kind())
+                .contains(Kind.RED_MEAT, Kind.CHICKEN, Kind.FISH);
+    }
+
+    @Test
     void pricesDependOnTheCity() {
         assertThat(catalogService.prices("Tanja").get("matisha").amount()).isEqualTo(10);
         assertThat(catalogService.prices("Agadir").get("matisha").amount()).isEqualTo(7);
@@ -112,9 +130,25 @@ class QoffaApplicationTests {
     void apiRejectsInvalidRequests() throws Exception {
         assertThat(post("/api/plans", request("Tanja", 10)).statusCode()).isEqualTo(400);
         assertThat(post("/api/plans", request("Atlantis", 2500)).statusCode()).isEqualTo(404);
+        assertThat(post("/api/plans/cheaper", "{\"fromDay\":7,\"saving\":100}").statusCode()).isEqualTo(400);
         assertThat(post("/api/plans/cost", "{\"request\":" + request("Tanja", 2500)
                 + ",\"days\":[{\"BREAKFAST\":\"bid\",\"LUNCH\":\"unknown\",\"DINNER\":\"harira\"}]}").statusCode())
                 .isEqualTo(400);
+    }
+
+    @Test
+    void apiMakesAPlanCheaper() throws Exception {
+        String day = "{\"BREAKFAST\":\"bid\",\"LUNCH\":\"%s\",\"DINNER\":\"harira\"}";
+        String costly = catalogService.catalog().recipes().values().stream()
+                .filter(recipe -> recipe.meals().contains(Meal.LUNCH) && recipe.kind() == Kind.RED_MEAT)
+                .findFirst().orElseThrow().id();
+        String days = String.join(",", Collections.nCopies(14, day.formatted(costly)));
+
+        HttpResponse<String> response = post("/api/plans/cheaper", "{\"plan\":{\"request\":" + request("Tanja", 2500)
+                + ",\"days\":[" + days + "]},\"fromDay\":7,\"saving\":50}");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(response.body().split("\"" + costly + "\"", -1)).hasSizeBetween(8, 14);
     }
 
     private ShoppingCalculator calculator(Catalog catalog, String city) {

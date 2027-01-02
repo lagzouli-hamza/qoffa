@@ -1,18 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  api,
-  type Catalog,
-  type City,
-  type DayMeals,
-  type Plan,
-  type PlanRequest,
-} from "./api";
+import { api, type Catalog, type City, type DayMeals, type Plan, type PlanRequest } from "./api";
 import { daysBetween, isoDate } from "./labels";
+import { track, unitPrice, type Extra, type Purchase } from "./spending";
 import { load, save, type Saved } from "./storage";
 
 const mealsOf = (plan: Plan) => plan.days.map((day) => day.meals);
 
-/** État de l'application : ce que la famille demande, le menu et ses courses. */
+/** Un nouveau mois commence : garder un résumé de l'ancien, repartir à zéro. */
+const closeMonth = (saved: Saved): Saved => {
+  const spent = [...saved.purchases, ...saved.extras].reduce((total, item) => total + item.paid, 0);
+  const { startDate, budget } = saved.request;
+
+  return {
+    ...saved,
+    days: null,
+    purchases: [],
+    extras: [],
+    lastMonth: spent > 0 ? { startDate, budget, spent } : saved.lastMonth,
+  };
+};
+
+/** État de l'application : ce que la famille demande, le menu, ses courses et ses dépenses. */
 export const usePlan = () => {
   const [saved, setSaved] = useState<Saved>(load);
   const [cities, setCities] = useState<City[]>([]);
@@ -21,43 +29,59 @@ export const usePlan = () => {
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const latest = useRef(0);
   const catalogCity = useRef("");
+  // Dernière demande envoyée : deux changements rapides ne doivent pas s'effacer.
+  const wanted = useRef(saved);
 
-  /** Demande un menu (days = null) ou le recalcul d'un menu existant. */
+  /** Applique un changement local, sans appeler le serveur. */
+  const change = useCallback((update: (current: Saved) => Saved) => {
+    wanted.current = update(wanted.current);
+    setSaved(wanted.current);
+    save(wanted.current);
+  }, []);
+
   const run = useCallback(
-    async (request: PlanRequest, days: DayMeals[] | null, bought: string[]) => {
+    async (request: PlanRequest, ask: (request: PlanRequest) => Promise<Plan>, fresh = false) => {
       const call = ++latest.current;
+      const before = wanted.current;
+      wanted.current = { ...before, request };
       setStatus("loading");
 
       try {
         const [nextCatalog, nextPlan] = await Promise.all([
           catalogCity.current === request.city ? null : api.catalog(request.city),
-          days ? api.costPlan(request, days) : api.createPlan(request),
+          ask(request),
         ]);
         // Une réponse plus récente est déjà en route : ignorer celle-ci.
         if (call !== latest.current) return false;
 
-        const next = { request, days: mealsOf(nextPlan), bought };
         if (nextCatalog) {
           catalogCity.current = request.city;
           setCatalog(nextCatalog);
         }
         setPlan(nextPlan);
-        setSaved(next);
-        save(next);
+        change((current) => ({
+          ...(fresh ? closeMonth({ ...current, request: before.request }) : current),
+          request,
+          days: mealsOf(nextPlan),
+        }));
         setStatus("ready");
         return true;
       } catch {
-        if (call === latest.current) setStatus("error");
+        if (call === latest.current) {
+          wanted.current = { ...wanted.current, request: before.request };
+          setStatus("error");
+        }
         return false;
       }
     },
-    [],
+    [change],
   );
 
   const start = useCallback(async () => {
     const initial = load();
     const age = daysBetween(initial.request.startDate, isoDate(new Date()));
-    const current = initial.days && age >= 0 && age < initial.days.length;
+    const current = initial.days !== null && age >= 0 && age < initial.days.length;
+    wanted.current = initial;
 
     try {
       setCities(await api.cities());
@@ -66,13 +90,8 @@ export const usePlan = () => {
       return;
     }
 
-    await run(
-      current
-        ? initial.request
-        : { ...initial.request, startDate: isoDate(new Date()), owned: [] },
-      current ? initial.days : null,
-      current ? initial.bought : [],
-    );
+    if (current) await run(initial.request, (request) => api.costPlan(request, initial.days!));
+    else await run({ ...initial.request, startDate: isoDate(new Date()), owned: [] }, api.createPlan, true);
   }, [run]);
 
   useEffect(() => {
@@ -80,49 +99,106 @@ export const usePlan = () => {
     void start();
   }, [start]);
 
+  const recost = (request: PlanRequest, days = wanted.current.days!) =>
+    run(request, (next) => api.costPlan(next, days));
+
+  const today = Math.min(
+    (plan?.days.length ?? 1) - 1,
+    Math.max(0, daysBetween(saved.request.startDate, isoDate(new Date()))),
+  );
+  const currentWeek = Math.floor(today / 7) + 1;
+
   return {
     cities,
     catalog,
     plan,
     status,
+    today,
+    currentWeek,
     request: saved.request,
-    bought: saved.bought,
+    purchases: saved.purchases,
+    extras: saved.extras,
+    lastMonth: saved.lastMonth,
+    tracking: plan && track(plan, saved.request, saved.purchases, saved.extras, currentWeek),
     retry: start,
 
-    generate: (changes: Partial<PlanRequest>) =>
-      run(
+    generate: (changes: Partial<PlanRequest>) => {
+      const { request } = wanted.current;
+      return run(
         {
-          ...saved.request,
+          ...request,
           ...changes,
           startDate: isoDate(new Date()),
           owned: [],
-          seed: (saved.request.seed * 31 + 17) % 99991,
+          seed: (request.seed * 31 + 17) % 99991,
         },
-        null,
-        [],
-      ),
+        api.createPlan,
+        true,
+      );
+    },
 
-    update: (changes: Partial<PlanRequest>) =>
-      run({ ...saved.request, ...changes }, saved.days, saved.bought),
+    update: (changes: Partial<PlanRequest>) => recost({ ...wanted.current.request, ...changes }),
 
     swap: (index: number, meals: DayMeals) =>
-      run(
-        saved.request,
-        saved.days!.map((day, i) => (i === index ? { ...day, ...meals } : day)),
-        saved.bought,
+      recost(
+        wanted.current.request,
+        wanted.current.days!.map((day, i) => (i === index ? { ...day, ...meals } : day)),
       ),
 
-    toggleBought: (line: string) => {
-      const next = {
-        ...saved,
-        bought: saved.bought.includes(line)
-          ? saved.bought.filter((item) => item !== line)
-          : [...saved.bought, line],
-      };
-      setSaved(next);
-      save(next);
+    /** Remplace des plats des semaines suivantes pour économiser cette somme. */
+    makeCheaper: (saving: number) => {
+      const { days, purchases, extras } = wanted.current;
+      return run(wanted.current.request, async (request) => {
+        let next = await api.cheaperPlan(request, days!, currentWeek * 7, saving);
+        // Un plat retiré peut utiliser un produit déjà acheté, sans rien économiser : continuer.
+        for (let round = 0; round < 3; round++) {
+          const { left } = track(next, request, purchases, extras, currentWeek);
+          if (left >= 0) break;
+          const again = await api.cheaperPlan(request, mealsOf(next), currentWeek * 7, 1 - left);
+          if (again.total >= next.total) break;
+          next = again;
+        }
+        return next;
+      });
     },
+
+    /** Note des achats. Le prix vraiment payé sert ensuite pour tout le mois. */
+    buy: (purchases: Omit<Purchase, "date">[], priceOf: (id: string) => number) => {
+      const date = isoDate(new Date());
+      const isNew = (old: Purchase) =>
+        !purchases.some((item) => item.week === old.week && item.ingredientId === old.ingredientId);
+      change((current) => ({
+        ...current,
+        purchases: [...current.purchases.filter(isNew), ...purchases.map((item) => ({ ...item, date }))],
+      }));
+
+      const prices = { ...wanted.current.request.prices };
+      let learned = false;
+      for (const item of purchases) {
+        const price = unitPrice(item);
+        // Un écart de moins de 1 % vient de l'arrondi, pas du magasin.
+        if (price === null || Math.abs(price - priceOf(item.ingredientId)) < price * 0.01) continue;
+        prices[item.ingredientId] = price;
+        learned = true;
+      }
+      if (learned) void recost({ ...wanted.current.request, prices });
+    },
+
+    unbuy: (week: number, ingredientId: string) =>
+      change((current) => ({
+        ...current,
+        purchases: current.purchases.filter(
+          (item) => item.week !== week || item.ingredientId !== ingredientId,
+        ),
+      })),
+
+    addExtra: (name: string, paid: number) =>
+      change((current) => ({
+        ...current,
+        extras: [...current.extras, { id: `${Date.now()}`, name, paid, date: isoDate(new Date()) } satisfies Extra],
+      })),
+
+    removeExtra: (id: string) =>
+      change((current) => ({ ...current, extras: current.extras.filter((item) => item.id !== id) })),
   };
 };
-
-export type PlanState = ReturnType<typeof usePlan>;

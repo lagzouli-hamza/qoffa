@@ -3,12 +3,14 @@ import type { Recipe } from "./api";
 import Basket from "./components/Basket";
 import DayView from "./components/DayView";
 import MonthView from "./components/MonthView";
+import NewMonthDialog from "./components/NewMonthDialog";
 import PriceDialog from "./components/PriceDialog";
 import PricesView from "./components/PricesView";
+import PurchaseDialog from "./components/PurchaseDialog";
 import Settings from "./components/Settings";
 import ShoppingView from "./components/ShoppingView";
 import Summary from "./components/Summary";
-import { daysBetween, isoDate } from "./labels";
+import type { Purchase } from "./spending";
 import { usePlan } from "./usePlan";
 
 const views = [
@@ -22,10 +24,12 @@ type View = (typeof views)[number][0];
 
 const App = () => {
   const state = usePlan();
-  const { plan, catalog, request, status } = state;
+  const { plan, catalog, request, status, today, tracking } = state;
   const [view, setView] = useState<View>("day");
   const [openDay, setOpenDay] = useState<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const [editedPurchase, setEditedPurchase] = useState<Purchase | null>(null);
+  const [newMonth, setNewMonth] = useState<Parameters<typeof state.generate>[0] | null>(null);
   const [tooTight, setTooTight] = useState(false);
 
   const ingredients = useMemo(
@@ -41,10 +45,6 @@ const App = () => {
   const recipeCost = (recipe: Recipe) =>
     Object.entries(recipe.items).reduce((cost, [id, amount]) => cost + amount * priceOf(id), 0);
 
-  const today = Math.min(
-    (plan?.days.length ?? 1) - 1,
-    Math.max(0, daysBetween(request.startDate, isoDate(new Date()))),
-  );
   const day = Math.min(openDay ?? today, (plan?.days.length ?? 1) - 1);
 
   const scrollToResult = () => document.getElementById("result")?.scrollIntoView();
@@ -59,6 +59,18 @@ const App = () => {
     setTooTight(true);
     setOpenDay(null);
     show("day");
+  };
+
+  const askGenerate = (changes: Parameters<typeof state.generate>[0]) => {
+    // Un nouveau menu remet les dépenses à zéro : demander d'abord.
+    if (tracking?.started) setNewMonth(changes);
+    else void generate(changes);
+  };
+
+  const makeCheaper = async () => {
+    if (!tracking) return;
+    // Une marge de 1 DH évite de rester juste au-dessus à cause des arrondis.
+    if (await state.makeCheaper(1 - tracking.left)) setTooTight(true);
   };
 
   const update = (changes: Parameters<typeof state.update>[0]) => {
@@ -81,7 +93,7 @@ const App = () => {
                 request={request}
                 cities={state.cities}
                 busy={status === "loading"}
-                onGenerate={generate}
+                onGenerate={askGenerate}
                 onCity={(city) => update({ city })}
               />
             )}
@@ -102,12 +114,16 @@ const App = () => {
           </div>
         )}
 
-        {plan && catalog && (
+        {plan && catalog && tracking && (
           <>
             <Summary
               plan={plan}
               request={request}
+              tracking={tracking}
               tooTight={tooTight}
+              canMakeCheaper={state.currentWeek * 7 < plan.days.length}
+              busy={status === "loading"}
+              onMakeCheaper={() => void makeCheaper()}
               onRaiseBudget={(budget) => update({ budget })}
               onRebuild={() => void generate({})}
             />
@@ -137,6 +153,7 @@ const App = () => {
                   today={today}
                   activeMeals={request.meals}
                   recipes={recipes}
+                  lastMonth={state.lastMonth}
                   onOpen={(index) => {
                     setOpenDay(index);
                     show("day");
@@ -146,11 +163,22 @@ const App = () => {
               {view === "shopping" && (
                 <ShoppingView
                   plan={plan}
-                  today={today}
+                  currentWeek={state.currentWeek}
                   ingredients={ingredients}
                   owned={request.owned}
-                  bought={state.bought}
-                  onToggle={state.toggleBought}
+                  purchases={state.purchases}
+                  extras={state.extras}
+                  onBuy={(purchases) => {
+                    setTooTight(false);
+                    state.buy(purchases, priceOf);
+                  }}
+                  onUnbuy={state.unbuy}
+                  onEditPurchase={setEditedPurchase}
+                  onAddExtra={(name, paid) => {
+                    setTooTight(false);
+                    state.addExtra(name, paid);
+                  }}
+                  onRemoveExtra={state.removeExtra}
                   onEdit={setEditing}
                 />
               )}
@@ -188,6 +216,27 @@ const App = () => {
           </p>
         )}
       </div>
+
+      {newMonth && tracking && (
+        <NewMonthDialog
+          spent={tracking.spent}
+          onConfirm={() => void generate(newMonth)}
+          onClose={() => setNewMonth(null)}
+        />
+      )}
+
+      {editedPurchase && ingredients.has(editedPurchase.ingredientId) && (
+        <PurchaseDialog
+          ingredient={ingredients.get(editedPurchase.ingredientId)!}
+          purchase={editedPurchase}
+          onSave={(quantity, paid) => {
+            setTooTight(false);
+            state.buy([{ ...editedPurchase, quantity, paid }], priceOf);
+          }}
+          onUndo={() => state.unbuy(editedPurchase.week, editedPurchase.ingredientId)}
+          onClose={() => setEditedPurchase(null)}
+        />
+      )}
 
       {editedIngredient && (
         <PriceDialog

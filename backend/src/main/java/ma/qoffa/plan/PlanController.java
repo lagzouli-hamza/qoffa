@@ -27,4 +27,10 @@ class PlanController {
     PlanResponse cost(@Valid @RequestBody CostRequest request) {
         return service.cost(request);
     }
+
+    /** Remplace des plats à venir par des plats moins chers. */
+    @PostMapping("/cheaper")
+    PlanResponse cheaper(@Valid @RequestBody CheaperRequest request) {
+        return service.cheaper(request);
+    }
 }

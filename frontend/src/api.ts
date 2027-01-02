@@ -93,4 +93,6 @@ export const api = {
   createPlan: (request: PlanRequest) => call<Plan>("/plans", request),
   costPlan: (request: PlanRequest, days: DayMeals[]) =>
     call<Plan>("/plans/cost", { request, days }),
+  cheaperPlan: (request: PlanRequest, days: DayMeals[], fromDay: number, saving: number) =>
+    call<Plan>("/plans/cheaper", { plan: { request, days }, fromDay, saving }),
 };

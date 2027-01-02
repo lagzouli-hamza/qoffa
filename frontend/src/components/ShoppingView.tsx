@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { Ingredient, Plan, ShoppingLine } from "../api";
+import { findPurchase, type Extra, type Purchase } from "../spending";
 import { categories, dayDate, dayName, money, quantity } from "../labels";
+import Extras from "./Extras";
 import Tabs from "./Tabs";
 
 const PANTRY = 0;
@@ -8,11 +10,16 @@ const EVERYTHING = -1;
 
 type ShoppingViewProps = {
   plan: Plan;
-  today: number;
+  currentWeek: number;
   ingredients: Map<string, Ingredient>;
   owned: string[];
-  bought: string[];
-  onToggle: (line: string) => void;
+  purchases: Purchase[];
+  extras: Extra[];
+  onBuy: (purchases: Omit<Purchase, "date">[]) => void;
+  onUnbuy: (week: number, ingredientId: string) => void;
+  onEditPurchase: (purchase: Purchase) => void;
+  onAddExtra: (name: string, paid: number) => void;
+  onRemoveExtra: (id: string) => void;
   onEdit: (ingredientId: string) => void;
 };
 
@@ -31,16 +38,38 @@ const merge = (lines: ShoppingLine[]) => {
 
 const sum = (lines: ShoppingLine[]) => lines.reduce((total, line) => total + line.cost, 0);
 
-const ShoppingView = ({ plan, today, ingredients, owned, bought, onToggle, onEdit }: ShoppingViewProps) => {
-  const [tab, setTab] = useState(Math.floor(today / 7) + 1);
+const ShoppingView = ({
+  plan,
+  currentWeek,
+  ingredients,
+  owned,
+  purchases,
+  extras,
+  onBuy,
+  onUnbuy,
+  onEditPurchase,
+  onAddExtra,
+  onRemoveExtra,
+  onEdit,
+}: ShoppingViewProps) => {
+  const [tab, setTab] = useState(currentWeek);
   const [copy, setCopy] = useState("Nsekh l-liste");
 
   const everything = tab === EVERYTHING;
   const lines = everything
     ? merge(plan.shopping.flatMap((list) => list.lines))
     : (plan.shopping.find((list) => list.week === tab)?.lines ?? []);
-  const key = (line: ShoppingLine) => `${tab}:${line.ingredientId}`;
-  const paid = everything ? 0 : sum(lines.filter((line) => bought.includes(key(line))));
+  const purchaseOf = (line: ShoppingLine) =>
+    everything ? undefined : findPurchase(purchases, tab, line.ingredientId);
+  const asPurchase = (line: ShoppingLine) => ({
+    week: tab,
+    ingredientId: line.ingredientId,
+    quantity: line.quantity,
+    paid: Math.round(line.cost * 100) / 100,
+  });
+  const remaining = everything ? [] : lines.filter((line) => !purchaseOf(line));
+  const inTab = everything ? purchases : purchases.filter((item) => item.week === tab);
+  const paid = inTab.reduce((total, item) => total + item.paid, 0);
   const title = everything ? "Kolchi" : tab === PANTRY ? "Mouna dyal chher" : `Simana ${tab}`;
 
   const groups = categories
@@ -106,9 +135,14 @@ const ShoppingView = ({ plan, today, ingredients, owned, bought, onToggle, onEdi
             </h3>
             {group.lines.map((line) => {
               const ingredient = ingredients.get(line.ingredientId)!;
+              const purchase = purchaseOf(line);
+              const missing = purchase ? line.quantity - purchase.quantity : 0;
               const content = (
                 <>
-                  <span>{ingredient.name}</span>
+                  <span>
+                    {ingredient.name}
+                    {missing > 0.001 && <small>Khass mazal {quantity(missing, ingredient.unit)}</small>}
+                  </span>
                   <span>{quantity(line.quantity, ingredient.unit)}</span>
                 </>
               );
@@ -120,18 +154,22 @@ const ShoppingView = ({ plan, today, ingredients, owned, bought, onToggle, onEdi
                     <label>
                       <input
                         type="checkbox"
-                        checked={bought.includes(key(line))}
-                        onChange={() => onToggle(key(line))}
+                        checked={purchase !== undefined}
+                        onChange={() =>
+                          purchase ? onUnbuy(tab, line.ingredientId) : onBuy([asPurchase(line)])
+                        }
                       />
                       {content}
                     </label>
                   )}
                   <button
                     type="button"
-                    aria-label={`Beddel taman dyal ${ingredient.name}`}
-                    onClick={() => onEdit(ingredient.id)}
+                    aria-label={
+                      purchase ? `Ch7al khlesti f ${ingredient.name}` : `Beddel taman dyal ${ingredient.name}`
+                    }
+                    onClick={() => (purchase ? onEditPurchase(purchase) : onEdit(ingredient.id))}
                   >
-                    {money(line.cost, 1)}
+                    {money(purchase?.paid ?? line.cost, 1)}
                   </button>
                 </div>
               );
@@ -156,10 +194,22 @@ const ShoppingView = ({ plan, today, ingredients, owned, bought, onToggle, onEdi
         )}
       </div>
 
-      <p className="hint">Wrek 3la taman bach tbeddlo, wla bach tgoul bli 3ndek f ddar.</p>
-      <button className="button quiet" type="button" onClick={copyList}>
-        {copy}
-      </button>
+      <p className="hint">
+        3lem 3la li chriti. Ila khlesti taman akhor, wrek 3la taman w kteb ch7al. 9bel ma tchri, wrek 3lih bach
+        tbeddlo wla tgoul bli 3ndek f ddar.
+      </p>
+      <div className="actions">
+        {remaining.length > 0 && (
+          <button className="button" type="button" onClick={() => onBuy(remaining.map(asPurchase))}>
+            {remaining.length === lines.length ? "Chrit kolchi" : "Chrit li b9a"}
+          </button>
+        )}
+        <button className="button quiet" type="button" onClick={copyList}>
+          {copy}
+        </button>
+      </div>
+
+      <Extras extras={extras} onAdd={onAddExtra} onRemove={onRemoveExtra} />
     </section>
   );
 };

@@ -32,7 +32,20 @@ public final class MealPlanner {
     public List<Map<Meal, String>> plan(Household home) {
         Map<Integer, Kind> reserved = reserveLunches(home);
         List<Map<Meal, String>> days = bestMenu(home, reserved);
-        reduceCost(days, home, reserved);
+        reduceCost(days, home, reserved, 0);
+        return days;
+    }
+
+    /**
+     * Rend un menu existant moins cher sans toucher aux jours déjà passés ou achetés.
+     *
+     * @param home    avec pour budget le total à ne plus dépasser
+     * @param fromDay premier jour que l'on peut changer
+     */
+    public List<Map<Meal, String>> cheaper(List<Map<Meal, String>> menu, Household home, int fromDay) {
+        List<Map<Meal, String>> days = new ArrayList<>();
+        menu.forEach(day -> days.add(new EnumMap<>(day)));
+        reduceCost(days, home, reserveLunches(home), fromDay);
         return days;
     }
 
@@ -59,7 +72,7 @@ public final class MealPlanner {
         return days;
     }
 
-    private void reduceCost(List<Map<Meal, String>> days, Household home, Map<Integer, Kind> reserved) {
+    private void reduceCost(List<Map<Meal, String>> days, Household home, Map<Integer, Kind> reserved, int fromDay) {
         Map<String, Double> costs = new HashMap<>();
         catalog.recipes().values().forEach(recipe -> costs.put(recipe.id(), shopping.unitCost(recipe)));
 
@@ -68,7 +81,7 @@ public final class MealPlanner {
             Meal bestMeal = null;
             String bestRecipe = null;
             double bestValue = 0;
-            for (int day = 0; day < DAYS; day++) {
+            for (int day = fromDay; day < days.size(); day++) {
                 for (Meal meal : home.meals()) {
                     Recipe current = catalog.recipe(days.get(day).get(meal));
                     double currentScore = score(days, home, day, meal, current);
@@ -138,7 +151,7 @@ public final class MealPlanner {
         if (meal == Meal.LUNCH && recipe.festive()) {
             score += isFriday(home, day) ? 14 : -10;
         }
-        for (int other = Math.max(0, day - 7); other <= Math.min(DAYS - 1, day + 7); other++) {
+        for (int other = Math.max(0, day - 7); other <= Math.min(days.size() - 1, day + 7); other++) {
             int gap = Math.abs(other - day);
             for (Meal otherMeal : home.meals()) {
                 String otherId = days.get(other).get(otherMeal);

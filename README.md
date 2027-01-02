@@ -5,6 +5,9 @@
 - Petit-déjeuner, déjeuner et dîner, avec quantités et recette
 - Courses par semaine, plus la réserve du mois (huile, légumineuses, thé...)
 - Prix selon la ville, modifiables en touchant un prix
+- Suivi des achats : ce qui est dépensé, ce qui reste à acheter et ce qui restera à la fin du mois
+- Le prix vraiment payé remplace l'estimation pour le reste du mois
+- Si le budget va être dépassé, les semaines suivantes peuvent devenir moins chères
 - Viande, poulet et poisson garantis chaque semaine, couscous le vendredi quand le budget le permet
 - Exclusion des aliments que l'on ne mange pas
 
@@ -36,6 +39,8 @@ Le code est dans `backend/src/main/java/ma/qoffa/planner`, en Java pur, sans Spr
 
 La même graine (`seed`) donne toujours le même menu, ce qui permet de le tester.
 
+Les achats et les dépenses sont gardés dans le navigateur (`frontend/src/storage.ts`), il n'y a pas encore de compte.
+
 ## Organisation
 
 | Dossier | Rôle |
@@ -54,12 +59,13 @@ La même graine (`seed`) donne toujours le même menu, ce qui permet de le teste
 | GET | `/api/catalog?city=Tanja` | Recettes, ingrédients et prix d'une ville |
 | POST | `/api/plans` | Crée un menu de 30 jours |
 | POST | `/api/plans/cost` | Recalcule un menu après un changement |
+| POST | `/api/plans/cheaper` | Rend moins chers les jours à venir, sans toucher aux jours passés |
 
 ## Tests
 
 `mvn verify` teste les arrondis, le budget, les exclusions et l'API. GitHub Actions lance les mêmes tests avec H2 puis avec MySQL.
 
-`npm run e2e`, dans `frontend`, utilise l'application comme une vraie personne : changer le budget, un prix, la ville ou un repas. L'application doit déjà tourner sur le port 8080.
+`npm run e2e`, dans `frontend`, utilise l'application comme une vraie personne : changer le budget, un prix, la ville ou un repas, noter ses achats. L'application doit déjà tourner sur le port 8080.
 
 ## D'où viennent les prix
 

@@ -78,3 +78,73 @@ test("permet de changer un repas", async ({ page }) => {
 
   await expect(lunch).not.toHaveText(before);
 });
+
+const figure = async (page: Page, label: string) =>
+  Number((await page.locator(".summary p", { hasText: label }).locator("b").innerText()).replace(/\D/g, ""));
+
+const openShopping = (page: Page) => page.getByRole("button", { name: "T9edya", exact: true }).click();
+
+test("suit ce qui est acheté et ce qui reste du budget", async ({ page }) => {
+  const planned = await total(page);
+  await openShopping(page);
+
+  await page.getByRole("checkbox", { name: /^Matisha/ }).check();
+
+  const spent = await figure(page, "srefti");
+  expect(spent).toBeGreaterThan(0);
+  expect(Math.abs(spent + (await figure(page, "b9a ma t9da")) - planned)).toBeLessThanOrEqual(1);
+
+  await page.reload();
+  expect(await figure(page, "srefti")).toBe(spent);
+
+  await openShopping(page);
+  await page.getByRole("checkbox", { name: /^Matisha/ }).uncheck();
+  await expect(page.getByText("t9edya kamla")).toBeVisible();
+});
+
+test("retient le prix vraiment payé pour les semaines suivantes", async ({ page }) => {
+  await openShopping(page);
+  await page.getByRole("button", { name: "Simana 2" }).click();
+  const nextWeek = page.getByRole("button", { name: "Beddel taman dyal Bsla" });
+  const before = await nextWeek.innerText();
+  await page.getByRole("button", { name: "Simana 1" }).click();
+
+  await page.getByRole("checkbox", { name: /^Bsla/ }).check();
+  await page.getByRole("button", { name: "Ch7al khlesti f Bsla" }).click();
+  await page.getByLabel("Ch7al khlesti? (DH)").fill("60");
+  await page.getByRole("button", { name: "Sjjel", exact: true }).click();
+
+  await expect.poll(() => figure(page, "srefti")).toBe(60);
+  await page.getByRole("button", { name: "Simana 2" }).click();
+  await expect(nextWeek).not.toHaveText(before);
+});
+
+test("rend les semaines suivantes moins chères quand on a trop dépensé", async ({ page }) => {
+  await openShopping(page);
+  await page.getByRole("button", { name: "Chrit kolchi" }).click();
+  await page.getByLabel("Chno chriti").fill("3rada");
+  await page.getByLabel("B ch7al (DH)").fill("150");
+  await page.getByRole("button", { name: "Zid", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("ghadi tfout l-budget");
+  const spent = await figure(page, "srefti");
+
+  await page.getByRole("button", { name: "Rkhkhes simanat jayin" }).click();
+
+  await expect(page.getByText("ghadi yb9a lik")).toBeVisible();
+  expect(await figure(page, "srefti")).toBe(spent);
+});
+
+test("demande avant d'effacer les dépenses du mois", async ({ page }) => {
+  await openShopping(page);
+  await page.getByRole("button", { name: "Chrit kolchi" }).click();
+
+  await page.getByRole("button", { name: "9ad l-menu", exact: true }).click();
+  await page.getByRole("button", { name: "Khlli li 3ndi" }).click();
+  await expect(page.getByText("srefti")).toBeVisible();
+
+  await page.getByRole("button", { name: "9ad l-menu", exact: true }).click();
+  await page.getByRole("button", { name: "Bda chher jdid" }).click();
+  await expect(page.getByText("t9edya kamla")).toBeVisible();
+  await page.getByRole("button", { name: "Chher", exact: true }).click();
+  await expect(page.getByText(/L-chher li bda/)).toBeVisible();
+});

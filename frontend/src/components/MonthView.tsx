@@ -8,10 +8,11 @@ type MonthViewProps = {
   today: number;
   activeMeals: Meal[];
   recipes: Map<string, Recipe>;
+  lastMonth: { startDate: string; budget: number; spent: number } | null;
   onOpen: (index: number) => void;
 };
 
-const MonthView = ({ plan, today, activeMeals, recipes, onOpen }: MonthViewProps) => {
+const MonthView = ({ plan, today, activeMeals, recipes, lastMonth, onOpen }: MonthViewProps) => {
   const weeks = Math.ceil(plan.days.length / 7);
   const [week, setWeek] = useState(Math.floor(today / 7));
 
@@ -19,6 +20,11 @@ const MonthView = ({ plan, today, activeMeals, recipes, onOpen }: MonthViewProps
     <section aria-labelledby="month-title">
       <h2 id="month-title">Menu dyal chher</h2>
       <p>Wrek 3la nhar bach tchouf l-wasfa.</p>
+      {lastMonth && (
+        <p className="hint">
+          L-chher li bda {dayDate(lastMonth.startDate)}: srefti {money(lastMonth.spent)} mn {money(lastMonth.budget)}.
+        </p>
+      )}
       <Tabs
         label="Simana"
         options={Array.from({ length: weeks }, (_, i) => [i, `Simana ${i + 1}`])}

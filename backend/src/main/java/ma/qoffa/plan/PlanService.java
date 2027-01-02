@@ -35,6 +35,23 @@ class PlanService {
     PlanResponse cost(CostRequest request) {
         Household home = request.request().toHousehold();
         Catalog catalog = catalogService.catalog();
+        checkMenu(request, home, catalog);
+        return respond(request.days(), home, catalog, calculator(catalog, request.request()));
+    }
+
+    PlanResponse cheaper(CheaperRequest request) {
+        CostRequest plan = request.plan();
+        Household home = plan.request().toHousehold();
+        Catalog catalog = catalogService.catalog();
+        checkMenu(plan, home, catalog);
+        ShoppingCalculator calculator = calculator(catalog, plan.request());
+        double target = calculator.total(plan.days(), home) - request.saving();
+        List<Map<Meal, String>> menu = new MealPlanner(catalog, calculator)
+                .cheaper(plan.days(), home.withBudget(target), request.fromDay());
+        return respond(menu, home, catalog, calculator);
+    }
+
+    private static void checkMenu(CostRequest request, Household home, Catalog catalog) {
         for (Map<Meal, String> day : request.days()) {
             for (Meal meal : home.meals()) {
                 Recipe recipe = catalog.recipe(day.get(meal));
@@ -43,7 +60,6 @@ class PlanService {
                 }
             }
         }
-        return respond(request.days(), home, catalog, calculator(catalog, request.request()));
     }
 
     private ShoppingCalculator calculator(Catalog catalog, PlanRequest request) {

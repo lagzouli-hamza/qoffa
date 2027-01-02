@@ -1,11 +1,14 @@
 import type { DayMeals, PlanRequest } from "./api";
 import { isoDate } from "./labels";
+import type { Extra, Purchase } from "./spending";
 
 export type Saved = {
   request: PlanRequest;
   days: DayMeals[] | null;
-  /** Lignes déjà achetées, sous la forme "semaine:ingrédient". */
-  bought: string[];
+  purchases: Purchase[];
+  extras: Extra[];
+  /** Résumé du mois précédent, gardé quand un nouveau mois commence. */
+  lastMonth: { startDate: string; budget: number; spent: number } | null;
 };
 
 const KEY = "qoffa";
@@ -26,7 +29,9 @@ const defaults = (): Saved => ({
     seed: 7,
   },
   days: null,
-  bought: [],
+  purchases: [],
+  extras: [],
+  lastMonth: null,
 });
 
 export const load = (): Saved => {
