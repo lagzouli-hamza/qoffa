@@ -126,8 +126,13 @@ export const usePlan = () => {
     if (status !== "error") return;
     const retry = () => void start();
     window.addEventListener("online", retry);
-    return () => window.removeEventListener("online", retry);
-  }, [status, start]);
+    // L'événement "online" ne vient pas toujours. Sans menu à montrer, réessayer tout seul.
+    const timer = plan ? undefined : window.setTimeout(retry, 5000);
+    return () => {
+      window.removeEventListener("online", retry);
+      window.clearTimeout(timer);
+    };
+  }, [status, start, plan]);
 
   const recost = (request: PlanRequest, days = wanted.current.days!) =>
     run(request, (next) => api.costPlan(next, days));
