@@ -177,3 +177,13 @@ test("marche au souk sans réseau, puis rattrape les prix payés", async ({ page
   await expect(page.getByRole("alert")).toBeHidden();
   await expect(nextWeek).not.toHaveText(before);
 });
+
+test("laisse le navigateur voir les nouvelles versions du site", async ({ request }) => {
+  const page = await request.get("/");
+  expect(page.headers()["last-modified"]).toBeUndefined();
+  expect(page.headers()["cache-control"]).toContain("no-cache");
+
+  const script = (await page.text()).match(/\/assets\/[^"]+\.js/)![0];
+  expect((await request.get(script)).headers()["cache-control"]).toContain("immutable");
+  expect((await request.get("/manifest.webmanifest")).headers()["content-type"]).toContain("manifest+json");
+});

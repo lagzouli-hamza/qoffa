@@ -13,6 +13,16 @@ spring:
   mvc:
     problemdetails:
       enabled: true
+    contentnegotiation:
+      media-types:
+        webmanifest: application/manifest+json
+  web:
+    resources:
+      cache:
+        # Vercel donne la même date à tous les fichiers : elle cacherait les nouvelles versions du site.
+        use-last-modified: false
+        cachecontrol:
+          no-cache: true
 
 server:
   port: ${PORT:8080}
