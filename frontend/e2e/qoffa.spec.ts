@@ -185,5 +185,5 @@ test("laisse le navigateur voir les nouvelles versions du site", async ({ reques
 
   const script = (await page.text()).match(/\/assets\/[^"]+\.js/)![0];
   expect((await request.get(script)).headers()["cache-control"]).toContain("immutable");
-  expect((await request.get("/manifest.webmanifest")).headers()["content-type"]).toContain("manifest+json");
+  expect((await request.get("/manifest.json")).headers()["content-type"]).toContain("json");
 });

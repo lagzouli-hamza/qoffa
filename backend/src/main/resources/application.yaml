@@ -13,9 +13,6 @@ spring:
   mvc:
     problemdetails:
       enabled: true
-    contentnegotiation:
-      media-types:
-        webmanifest: application/manifest+json
   web:
     resources:
       cache:
