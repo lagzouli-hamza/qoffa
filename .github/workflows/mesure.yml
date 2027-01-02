@@ -12,13 +12,13 @@ jobs:
           O="$(grep -- '-Xmx' render.yaml | sed 's/.*value: //')"
           B='{"budget":2500,"otherCosts":0,"people":4,"city":"Tanja"}'
           for t in old new; do for cpu in 0.1 0.5; do
-            docker run -d --name x -m 512m --memory-swap 512m --cpus $cpu -p 8080:8080 -e JAVA_TOOL_OPTIONS="$O" $t >/dev/null
+            docker run -d --name qx -m 512m --memory-swap 512m --cpus $cpu -p 8080:8080 -e JAVA_TOOL_OPTIONS="$O" $t >/dev/null
             s=$(date +%s); ok=no
             for i in $(seq 1 400); do curl -sf -m 20 localhost:8080/api/cities >/dev/null && { ok=yes; break; }; sleep 1; done
-            echo "RES $t cpu=$cpu ok=$ok start=$(( $(date +%s)-s ))s mem=$(docker stats --no-stream --format '{{.MemUsage}}' x)"
+            echo "RES $t cpu=$cpu ok=$ok start=$(( $(date +%s)-s ))s mem=$(docker stats --no-stream --format '{{.MemUsage}}' qx)"
             curl -s -m 60 -o /dev/null -w 'RES catalog %{http_code} %{time_total}s\n' 'localhost:8080/api/catalog?city=Tanja' || true
             curl -s -m 90 -w '\nRES plan %{http_code} %{time_total}s\n' -H 'content-type: application/json' -d @.github/plan.json localhost:8080/api/plans | tail -c 300 || true
             curl -s -m 90 -o /dev/null -w 'RES plan2 %{http_code} %{time_total}s\n' -H 'content-type: application/json' -d @.github/plan.json localhost:8080/api/plans || true
-            echo "RES mem=$(docker stats --no-stream --format '{{.MemUsage}}' x)"; docker logs x 2>&1 | grep -iE "Started|OutOfMem|cds|shared" | head
-            docker rm -f x >/dev/null
+            echo "RES mem=$(docker stats --no-stream --format '{{.MemUsage}}' qx)"; docker logs qx 2>&1 | grep -iE "Started|OutOfMem|cds|shared" | head
+            docker rm -f qx >/dev/null
           done; done
