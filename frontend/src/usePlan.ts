@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Catalog, type City, type DayMeals, type Plan, type PlanRequest } from "./api";
+import { loadSnapshot, saveSnapshot } from "./offline";
 import { daysBetween, isoDate } from "./labels";
 import { track, unitPrice, type Extra, type Purchase } from "./spending";
 import { load, save, type Saved } from "./storage";
@@ -20,12 +21,25 @@ const closeMonth = (saved: Saved): Saved => {
   };
 };
 
+const isCurrent = ({ request, days }: Saved) => {
+  const age = daysBetween(request.startDate, isoDate(new Date()));
+  return days !== null && age >= 0 && age < days.length;
+};
+
+/** Dernier menu reçu, s'il correspond encore au mois en cours. */
+const currentSnapshot = (saved: Saved) => {
+  const snapshot = loadSnapshot();
+  const { city, startDate } = saved.request;
+  return isCurrent(saved) && snapshot?.city === city && snapshot.startDate === startDate ? snapshot : null;
+};
+
 /** État de l'application : ce que la famille demande, le menu, ses courses et ses dépenses. */
 export const usePlan = () => {
   const [saved, setSaved] = useState<Saved>(load);
-  const [cities, setCities] = useState<City[]>([]);
-  const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [plan, setPlan] = useState<Plan | null>(null);
+  const [snapshot] = useState(() => currentSnapshot(saved));
+  const [cities, setCities] = useState<City[]>(snapshot?.cities ?? []);
+  const [catalog, setCatalog] = useState<Catalog | null>(snapshot?.catalog ?? null);
+  const [plan, setPlan] = useState<Plan | null>(snapshot?.plan ?? null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const latest = useRef(0);
   const catalogCity = useRef("");
@@ -63,6 +77,9 @@ export const usePlan = () => {
           ...(fresh ? closeMonth({ ...current, request: before.request }) : current),
           request,
           days: mealsOf(nextPlan),
+          pendingPrices: Object.fromEntries(
+            Object.entries(current.pendingPrices).filter(([id, price]) => request.prices[id] !== price),
+          ),
         }));
         setStatus("ready");
         return true;
@@ -79,8 +96,6 @@ export const usePlan = () => {
 
   const start = useCallback(async () => {
     const initial = load();
-    const age = daysBetween(initial.request.startDate, isoDate(new Date()));
-    const current = initial.days !== null && age >= 0 && age < initial.days.length;
     wanted.current = initial;
 
     try {
@@ -90,7 +105,9 @@ export const usePlan = () => {
       return;
     }
 
-    if (current) await run(initial.request, (request) => api.costPlan(request, initial.days!));
+    const { request, pendingPrices } = initial;
+    const withPrices = { ...request, prices: { ...request.prices, ...pendingPrices } };
+    if (isCurrent(initial)) await run(withPrices, (request) => api.costPlan(request, initial.days!));
     else await run({ ...initial.request, startDate: isoDate(new Date()), owned: [] }, api.createPlan, true);
   }, [run]);
 
@@ -98,6 +115,19 @@ export const usePlan = () => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- premier chargement depuis l'API
     void start();
   }, [start]);
+
+  useEffect(() => {
+    if (status !== "ready" || !plan || !catalog || !cities.length) return;
+    const { city, startDate } = saved.request;
+    saveSnapshot({ cities, city, startDate, catalog, plan });
+  }, [status, plan, catalog, cities, saved.request]);
+
+  useEffect(() => {
+    if (status !== "error") return;
+    const retry = () => void start();
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+  }, [status, start]);
 
   const recost = (request: PlanRequest, days = wanted.current.days!) =>
     run(request, (next) => api.costPlan(next, days));
@@ -137,7 +167,11 @@ export const usePlan = () => {
       );
     },
 
-    update: (changes: Partial<PlanRequest>) => recost({ ...wanted.current.request, ...changes }),
+    update: (changes: Partial<PlanRequest>) => {
+      // Un prix choisi à la main remplace celui qui attendait le réseau.
+      if (changes.prices) change((current) => ({ ...current, pendingPrices: {} }));
+      return recost({ ...wanted.current.request, ...changes });
+    },
 
     swap: (index: number, meals: DayMeals) =>
       recost(
@@ -172,16 +206,17 @@ export const usePlan = () => {
         purchases: [...current.purchases.filter(isNew), ...purchases.map((item) => ({ ...item, date }))],
       }));
 
-      const prices = { ...wanted.current.request.prices };
-      let learned = false;
+      const learned: Record<string, number> = {};
       for (const item of purchases) {
         const price = unitPrice(item);
         // Un écart de moins de 1 % vient de l'arrondi, pas du magasin.
         if (price === null || Math.abs(price - priceOf(item.ingredientId)) < price * 0.01) continue;
-        prices[item.ingredientId] = price;
-        learned = true;
+        learned[item.ingredientId] = price;
       }
-      if (learned) void recost({ ...wanted.current.request, prices });
+      if (Object.keys(learned).length === 0) return;
+      change((current) => ({ ...current, pendingPrices: { ...current.pendingPrices, ...learned } }));
+      const { request, pendingPrices } = wanted.current;
+      void recost({ ...request, prices: { ...request.prices, ...pendingPrices } });
     },
 
     unbuy: (week: number, ingredientId: string) =>

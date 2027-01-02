@@ -7,6 +7,8 @@ export type Saved = {
   days: DayMeals[] | null;
   purchases: Purchase[];
   extras: Extra[];
+  /** Prix appris pendant un achat sans réseau, à envoyer au serveur ensuite. */
+  pendingPrices: Record<string, number>;
   /** Résumé du mois précédent, gardé quand un nouveau mois commence. */
   lastMonth: { startDate: string; budget: number; spent: number } | null;
 };
@@ -31,6 +33,7 @@ const defaults = (): Saved => ({
   days: null,
   purchases: [],
   extras: [],
+  pendingPrices: {},
   lastMonth: null,
 });
 

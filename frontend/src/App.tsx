@@ -11,6 +11,7 @@ import Settings from "./components/Settings";
 import ShoppingView from "./components/ShoppingView";
 import Summary from "./components/Summary";
 import type { Purchase } from "./spending";
+import { useBackButton } from "./useBackButton";
 import { usePlan } from "./usePlan";
 
 const views = [
@@ -78,6 +79,19 @@ const App = () => {
     void state.update(changes);
   };
 
+  useBackButton(() => {
+    if (newMonth || editedPurchase || editing) {
+      setNewMonth(null);
+      setEditedPurchase(null);
+      setEditing(null);
+      return true;
+    }
+    if (view === "day" && openDay === null) return false;
+    setOpenDay(null);
+    show("day");
+    return true;
+  });
+
   const editedIngredient = editing ? ingredients.get(editing) : undefined;
 
   return (
@@ -106,7 +120,11 @@ const App = () => {
         {status === "error" && (
           <div className="alert" role="alert">
             <div className="wrap">
-              <span>Ma 9dernach nweslo l serveur. Chouf l-connexion w 3awd jerreb.</span>
+              <span>
+                {plan
+                  ? "Ma kaynch réseau. L-menu, l-liste w chra dyalek khddamin. Bach tbeddel l-menu wla l-atmina khassek connexion."
+                  : "Ma 9dernach nweslo l serveur. Chouf l-connexion w 3awd jerreb."}
+              </span>
               <button className="button" type="button" onClick={() => void state.retry()}>
                 3awd jerreb
               </button>

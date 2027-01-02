@@ -74,8 +74,11 @@ export type PlanRequest = {
   seed: number;
 };
 
+/** Vide sur le site, où l'API est à la même adresse. L'application Android appelle le serveur. */
+const SERVER = import.meta.env.VITE_API_URL ?? "";
+
 const call = async <T>(path: string, body?: unknown): Promise<T> => {
-  const response = await fetch(`/api${path}`, {
+  const response = await fetch(`${SERVER}/api${path}`, {
     method: body ? "POST" : "GET",
     headers: body ? { "Content-Type": "application/json" } : undefined,
     body: body ? JSON.stringify(body) : undefined,

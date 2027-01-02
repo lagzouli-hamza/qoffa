@@ -9,6 +9,7 @@
 - Le prix vraiment payé remplace l'estimation pour le reste du mois
 - Si le budget va être dépassé, les semaines suivantes peuvent devenir moins chères
 - Viande, poulet et poisson garantis chaque semaine, couscous le vendredi quand le budget le permet
+- Utilisable au souk sans réseau, sur le site et dans l'application Android
 - Exclusion des aliments que l'on ne mange pas
 
 ## Démarrer
@@ -34,6 +35,12 @@ cd frontend && npm install && npm run dev
 Vercel construit le `Dockerfile` et lance l'application à chaque push sur `main`. Il faut seulement la variable `PORT=8080`. Sans `QOFFA_DB_URL`, la base H2 en mémoire est remplie par Flyway au démarrage : elle ne contient que les recettes et les prix.
 
 L'application s'arrête quand personne ne l'utilise. L'image contient un cache de classes (CDS) pour qu'elle redémarre plus vite.
+
+## Application Android
+
+Le même code React est emballé avec Capacitor (`frontend/android`). L'APK est construit par GitHub Actions, puis installé et ouvert dans un émulateur, avec et sans réseau. Un tag `v*` le publie dans les Releases.
+
+Sans réseau, le menu, la liste et les achats restent disponibles. Les prix payés sont envoyés au serveur quand le réseau revient. Sur iPhone, le site s'installe depuis Safari (Partager, puis « Sur l'écran d'accueil »).
 
 ## Comment le menu est construit
 

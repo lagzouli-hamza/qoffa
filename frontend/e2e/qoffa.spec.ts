@@ -148,3 +148,32 @@ test("demande avant d'effacer les dépenses du mois", async ({ page }) => {
   await page.getByRole("button", { name: "Chher", exact: true }).click();
   await expect(page.getByText(/L-chher li bda/)).toBeVisible();
 });
+
+test("marche au souk sans réseau, puis rattrape les prix payés", async ({ page, context }) => {
+  // Attendre que le site soit gardé dans le téléphone.
+  await expect
+    .poll(() => page.evaluate<number>("caches.open('qoffa').then((cache) => cache.keys()).then((keys) => keys.length)"))
+    .toBeGreaterThan(2);
+  await page.evaluate("navigator.serviceWorker.ready.then(() => true)");
+  await context.setOffline(true);
+  await page.reload();
+
+  await openShopping(page);
+  await page.getByRole("checkbox", { name: /^Bsla/ }).check();
+  await page.getByRole("button", { name: "Ch7al khlesti f Bsla" }).click();
+  await page.getByLabel("Ch7al khlesti? (DH)").fill("60");
+  await page.getByRole("button", { name: "Sjjel", exact: true }).click();
+  await expect.poll(() => figure(page, "srefti")).toBe(60);
+  await expect(page.getByRole("alert")).toContainText("Ma kaynch réseau");
+
+  await page.reload();
+  expect(await figure(page, "srefti")).toBe(60);
+  await openShopping(page);
+  await page.getByRole("button", { name: "Simana 2" }).click();
+  const nextWeek = page.getByRole("button", { name: "Beddel taman dyal Bsla" });
+  const before = await nextWeek.innerText();
+
+  await context.setOffline(false);
+  await expect(page.getByRole("alert")).toBeHidden();
+  await expect(nextWeek).not.toHaveText(before);
+});
